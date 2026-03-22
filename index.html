@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>MHistory</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0f0f17;
+      color: #e2e2e2;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 32px;
+      gap: 18px;
+    }
+
+    /* ── Title ── */
+    header {
+      text-align: center;
+    }
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: 6px;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+    .subtitle {
+      font-size: 0.72rem;
+      letter-spacing: 2px;
+      color: #666;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    /* ── Hint box ── */
+    .hint-box {
+      background: #1a1a2e;
+      border: 1px solid #2e2e50;
+      border-radius: 14px;
+      padding: 18px 22px;
+      max-width: 420px;
+      width: 100%;
+    }
+    .hint-label {
+      font-size: 0.7rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #7c7caa;
+      margin-bottom: 8px;
+    }
+    .hint-text {
+      font-size: 1.05rem;
+      line-height: 1.6;
+      color: #e8e8ff;
+    }
+    .hint-counter {
+      font-size: 0.72rem;
+      color: #555;
+      text-align: right;
+      margin-top: 10px;
+    }
+
+    /* ── Input area (directly under hint) ── */
+    .input-area {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* ── Guess history (above numpad) ── */
+    .guess-history {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .digit-box {
+      width: 60px;
+      height: 60px;
+      border: 2px solid #2a2a3a;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', 'Lucida Console', monospace;
+      font-size: 1.9rem;
+      font-weight: 700;
+      color: #fff;
+      background: #16162a;
+      transition: border-color 0.15s;
+    }
+
+    .digit-box.filled {
+      border-color: #44446a;
+    }
+    .digit-box.cursor {
+      border-color: #6868ff;
+      box-shadow: 0 0 0 1px #6868ff44;
+    }
+
+    /* Color states */
+    .digit-box.green  { background: #1a5c2a; border-color: #3dbc5e; color: #fff; }
+    .digit-box.yellow { background: #5c4a00; border-color: #e6ac00; color: #fff; }
+    .digit-box.red    { background: #5c1a1a; border-color: #c0392b; color: #fff; }
+
+    /* Flip reveal animation */
+    @keyframes flip {
+      0%   { transform: rotateX(0deg);   }
+      40%  { transform: rotateX(-90deg); opacity: 0.2; }
+      60%  { transform: rotateX(-90deg); opacity: 0.2; }
+      100% { transform: rotateX(0deg);   }
+    }
+    .digit-box.flip-0 { animation: flip 0.45s ease 0.00s both; }
+    .digit-box.flip-1 { animation: flip 0.45s ease 0.10s both; }
+    .digit-box.flip-2 { animation: flip 0.45s ease 0.20s both; }
+    .digit-box.flip-3 { animation: flip 0.45s ease 0.30s both; }
+
+    /* Shake for incomplete input */
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%,60% { transform: translateX(-6px); }
+      40%,80% { transform: translateX(6px); }
+    }
+    .row.shake { animation: shake 0.35s ease; }
+
+    /* ── Numpad ── */
+    .numpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-width: 280px;
+      width: 100%;
+    }
+
+    .numpad button {
+      padding: 18px 10px;
+      font-size: 1.35rem;
+      font-family: 'Courier New', monospace;
+      font-weight: 700;
+      background: #1e1e32;
+      color: #d8d8f0;
+      border: 1px solid #2e2e50;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.1s, transform 0.08s;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .numpad button:active,
+    .numpad button.pressed {
+      background: #2c2c50;
+      transform: scale(0.92);
+    }
+    .numpad .btn-del {
+      background: #280e0e;
+      color: #ff7070;
+      border-color: #4a1a1a;
+      font-size: 1.5rem;
+    }
+    .numpad .btn-del:active { background: #3a1414; }
+    .numpad .btn-enter {
+      background: #0e2810;
+      color: #6ef08a;
+      border-color: #1a4a1e;
+      font-size: 1.4rem;
+    }
+    .numpad .btn-enter:active { background: #143a18; }
+
+    /* ── Win Overlay ── */
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .overlay.show { display: flex; }
+
+    .overlay-card {
+      background: #1a1a2e;
+      border: 1px solid #3a3a60;
+      border-radius: 20px;
+      padding: 36px 28px;
+      text-align: center;
+      max-width: 340px;
+      width: 100%;
+      animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0.7); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    .overlay-emoji { font-size: 2.5rem; margin-bottom: 8px; }
+    .overlay-title {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 20px;
+    }
+    .overlay-year {
+      font-family: 'Courier New', monospace;
+      font-size: 3.2rem;
+      font-weight: 700;
+      color: #3dbc5e;
+      letter-spacing: 4px;
+      margin-bottom: 6px;
+    }
+    .overlay-year-label {
+      font-size: 0.72rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: #666;
+      margin-bottom: 18px;
+    }
+    .overlay-rating {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .overlay-attempts {
+      font-size: 0.85rem;
+      color: #888;
+      margin-bottom: 28px;
+    }
+    .btn-new-game {
+      padding: 14px 36px;
+      font-size: 1rem;
+      font-weight: 700;
+      background: #3dbc5e;
+      color: #050f08;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .btn-new-game:hover  { background: #5dd47e; }
+    .btn-new-game:active { transform: scale(0.96); }
+
+    /* ── Responsive ── */
+    @media (max-width: 360px) {
+      .digit-box { width: 52px; height: 52px; font-size: 1.6rem; }
+      h1 { font-size: 1.6rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>MHistory</h1>
+    <div class="subtitle">Errate das Jahr</div>
+  </header>
+
+  <div class="hint-box">
+    <div class="hint-label">Hinweis</div>
+    <div class="hint-text" id="hintText">…</div>
+    <div class="hint-counter" id="hintCounter">1 von 4</div>
+  </div>
+
+  <div class="input-area" id="inputArea"></div>
+
+  <div class="guess-history" id="guessHistory"></div>
+
+  <div class="numpad" id="numpad">
+    <button onclick="pressDigit('7')">7</button>
+    <button onclick="pressDigit('8')">8</button>
+    <button onclick="pressDigit('9')">9</button>
+    <button onclick="pressDigit('4')">4</button>
+    <button onclick="pressDigit('5')">5</button>
+    <button onclick="pressDigit('6')">6</button>
+    <button onclick="pressDigit('1')">1</button>
+    <button onclick="pressDigit('2')">2</button>
+    <button onclick="pressDigit('3')">3</button>
+    <button class="btn-del" onclick="pressDelete()">⌫</button>
+    <button onclick="pressDigit('0')">0</button>
+    <button class="btn-enter" onclick="pressEnter()">↵</button>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="overlay-card">
+      <div class="overlay-emoji" id="overlayEmoji">🏆</div>
+      <div class="overlay-title">Richtig!</div>
+      <div class="overlay-year" id="overlayYear">0000</div>
+      <div class="overlay-year-label">Gesuchtes Jahr</div>
+      <div class="overlay-rating" id="overlayRating"></div>
+      <div class="overlay-attempts" id="overlayAttempts"></div>
+      <button class="btn-new-game" onclick="newGame()">Neues Spiel</button>
+    </div>
+  </div>
+
+<script>
+// ── Data ─────────────────────────────────────────────────────────────────────
+const YEARS = [
+  {
+    year: 1900,
+    hints: [
+      "Ein kaiserliches Reich in Ostasien versucht gewaltsam, ausländischen Einfluss zu vertreiben.",
+      "Sigmund Freud veröffentlicht ein wegweisendes Werk über das menschliche Unbewusste.",
+      "Das erste lenkbare Luftschiff der Geschichte hebt in Deutschland ab.",
+      "Der Boxeraufstand erschüttert China, und das erste Zeppelin-Luftschiff steigt auf."
+    ]
+  },
+  {
+    year: 1901,
+    hints: [
+      "Eine Ära von über sechzig Jahren endet mit dem Tod einer europäischen Monarchin.",
+      "Ein Physiker aus Italien sendet erstmals drahtlose Signale über den Atlantik.",
+      "Eine neue Auszeichnung für herausragende Leistungen in Wissenschaft und Frieden wird erstmals verliehen.",
+      "Königin Victoria stirbt, Marconi überträgt erstmals Signale über den Atlantik, und die ersten Nobelpreise werden verliehen."
+    ]
+  },
+  {
+    year: 1902,
+    hints: [
+      "Ein dreijähriger Kolonialkrieg auf der Südspitze Afrikas endet mit einem Friedensvertrag.",
+      "Eine karibische Insel wird nach jahrzehntelanger spanischer Herrschaft unabhängig.",
+      "Eine katastrophale Vulkaneruption auf Martinique tötet fast die gesamte Bevölkerung einer Stadt.",
+      "Der Burenkrieg endet, Kuba erlangt die Unabhängigkeit, und der Vulkan Mont Pelée bricht aus."
+    ]
+  },
+  {
+    year: 1903,
+    hints: [
+      "Zwei Brüder aus Ohio erfüllen einen uralten Menschheitstraum an der Küste von North Carolina.",
+      "Ein motorisiertes Fluggerät hebt zum ersten Mal erfolgreich ab.",
+      "Ein Automobilhersteller, der die Welt verändern wird, wird in Detroit gegründet.",
+      "Die Gebrüder Wright absolvieren den ersten Motorflug, und Henry Ford gründet die Ford Motor Company."
+    ]
+  },
+  {
+    year: 1904,
+    hints: [
+      "Zwei Kaiserreiche kämpfen um die Vorherrschaft in der Mandschurei und Korea.",
+      "Eine neue U-Bahn eröffnet in der größten Stadt der Vereinigten Staaten.",
+      "Eine Weltausstellung in einer amerikanischen Stadt prägt neue Streetfood-Erlebnisse.",
+      "Der Russisch-Japanische Krieg beginnt, und in New York eröffnet die erste U-Bahn-Linie."
+    ]
+  },
+  {
+    year: 1905,
+    hints: [
+      "Ein junger Patentangestellter in der Schweiz veröffentlicht vier bahnbrechende physikalische Abhandlungen.",
+      "Die Besatzung eines russischen Kriegsschiffes meutert im Schwarzen Meer.",
+      "Russland erlebt eine Revolution, die als Generalprobe für eine spätere gilt.",
+      "Einstein veröffentlicht die spezielle Relativitätstheorie, und Russland erlebt seine erste Revolution."
+    ]
+  },
+  {
+    year: 1906,
+    hints: [
+      "Eine der schwersten Naturkatastrophen der US-Geschichte zerstört eine Pazifikküstenstadt.",
+      "Ein neuartiges britisches Schlachtschiff macht alle bisherigen Kriegsschiffe auf einen Schlag veraltet.",
+      "Norwegen erhält das Frauenwahlrecht als eines der ersten Länder der Welt.",
+      "Das Erdbeben von San Francisco vernichtet die Stadt, und die HMS Dreadnought revolutioniert die Kriegsschifffahrt."
+    ]
+  },
+  {
+    year: 1907,
+    hints: [
+      "Großbritannien, Frankreich und Russland schließen ein Bündnis, das die europäische Politik verändert.",
+      "Ein südpazifischer Inselstaat erhält einen neuen Selbstverwaltungsstatus als Dominion.",
+      "Ein US-Bundesstaat im Südwesten wird als 46. Mitglied in die Union aufgenommen.",
+      "Die Triple Entente wird gebildet, Neuseeland wird Dominion, und Oklahoma wird US-Bundesstaat."
+    ]
+  },
+  {
+    year: 1908,
+    hints: [
+      "Ein erschwingliches Automobil für jedermann verändert die amerikanische Gesellschaft.",
+      "Junge Reformer stürzen das Sultanat im Osmanischen Reich und fordern eine Verfassung.",
+      "Eine mysteriöse Explosion über Sibirien verwüstet eine riesige Waldfläche.",
+      "Ford stellt das Modell T vor, die Jungtürken putschen, und das Tunguska-Ereignis erschüttert Sibirien."
+    ]
+  },
+  {
+    year: 1909,
+    hints: [
+      "Ein französischer Pilot überfliegt als Erster einen Meeresarm zwischen Frankreich und England.",
+      "Ein amerikanischer Entdecker beansprucht, als erster Mensch den nördlichsten Punkt der Erde erreicht zu haben.",
+      "Der erste Formel-Rennkurs der Welt wird in Indianapolis eröffnet.",
+      "Louis Blériot überfliegt den Ärmelkanal, und Robert Peary erreicht angeblich den Nordpol."
+    ]
+  },
+  {
+    year: 1910,
+    hints: [
+      "Eine asiatische Inselmonarchie annektiert offiziell ein benachbartes Halbinselland.",
+      "Im südlichen Afrika schließen sich vier britische Kolonien zu einem neuen Dominion zusammen.",
+      "Eine lateinamerikanische Revolution stürzt eine jahrzehntelange Diktatur.",
+      "Japan annektiert Korea, die Union von Südafrika entsteht, und die Mexikanische Revolution beginnt."
+    ]
+  },
+  {
+    year: 1911,
+    hints: [
+      "In einem New Yorker Fabrikgebäude sterben über 140 Arbeiterinnen bei einem Brand, weil Fluchttüren verriegelt sind.",
+      "Ein norwegischer Entdecker erreicht als Erster den südlichsten Punkt der Erde.",
+      "Eine Revolution beendet die mehr als zweitausendjährige Kaiserherrschaft in China.",
+      "Amundsen erreicht den Südpol, die chinesische Revolution bricht aus, und das Triangle-Feuer erschüttert New York."
+    ]
+  },
+  {
+    year: 1912,
+    hints: [
+      "Das damals größte Passagierschiff der Welt sinkt auf seiner ersten Atlantiküberquerung.",
+      "Mehr als 1.500 Menschen sterben im eiskalten Nordatlantik.",
+      "Das vermeintlich unsinkbare Schiff trifft auf einen Eisberg.",
+      "Die Titanic versinkt auf dem Meeresgrund des Atlantiks."
+    ]
+  },
+  {
+    year: 1913,
+    hints: [
+      "Die Vereinigten Staaten schaffen eine neue Zentralbank, die die Wirtschaft für Jahrzehnte prägen wird.",
+      "Henry Ford führt das Fließband in der Massenproduktion ein.",
+      "Ein bedeutender Wasserweg zwischen zwei Ozeanen wird fertiggestellt.",
+      "Die US-Federal Reserve wird gegründet, das Fließband revolutioniert Produktion, und der Panamakanal wird fertiggestellt."
+    ]
+  },
+  {
+    year: 1914,
+    hints: [
+      "Die Ermordung eines Erzherzogs in Sarajevo setzt eine verheerende Kettenreaktion in Gang.",
+      "Vier Jahre Schützengräben und Massensterben beginnen auf dem europäischen Kontinent.",
+      "Deutschland erklärt Russland und Frankreich den Krieg, Großbritannien tritt bei.",
+      "Der Erste Weltkrieg beginnt nach dem Attentat auf Franz Ferdinand in Sarajevo."
+    ]
+  },
+  {
+    year: 1915,
+    hints: [
+      "Ein britisches Passagierschiff wird von einem deutschen U-Boot versenkt und tötet fast 1.200 Menschen.",
+      "Eine alliierte Landeoperation auf einer türkischen Halbinsel scheitert katastrophal.",
+      "Eine Volksgruppe im Osmanischen Reich wird systematisch deportiert und massakriert.",
+      "Die Lusitania wird versenkt, die Gallipoli-Kampagne scheitert, und der Armenische Genozid beginnt."
+    ]
+  },
+  {
+    year: 1916,
+    hints: [
+      "Zwei der blutigsten Schlachten des Ersten Weltkriegs fordern zusammen über eine Million Tote.",
+      "Irische Nationalisten erheben sich zu Ostern gegen die britische Herrschaft.",
+      "Eine Seeschlacht in der Nordsee ist die größte des gesamten Krieges.",
+      "Die Schlachten von Verdun und an der Somme wüten, und der Osteraufstand erschüttert Dublin."
+    ]
+  },
+  {
+    year: 1917,
+    hints: [
+      "Zar Nikolaus II. dankt ab und beendet damit eine jahrhundertelange Herrschaftsdynastie.",
+      "Die Bolschewiki stürmen den Winterpalast in der damaligen russischen Hauptstadt.",
+      "Lenin kehrt aus dem Schweizer Exil zurück und übernimmt die Macht in Russland.",
+      "Die Oktoberrevolution bringt die Kommunisten in Russland an die Macht."
+    ]
+  },
+  {
+    year: 1918,
+    hints: [
+      "Eine Grippepandemie tötet mehr Menschen als vier Jahre Krieg davor.",
+      "Nach über vier Jahren Stellungskrieg endet der erste moderne Weltkrieg.",
+      "Kaiser Wilhelm II. dankt ab, Deutschland wird zur Republik.",
+      "Der Erste Weltkrieg endet am elften November um elf Uhr mit einem Waffenstillstand."
+    ]
+  },
+  {
+    year: 1919,
+    hints: [
+      "Ein Friedensvertrag in einem französischen Schloss legt Deutschland schwere Strafen auf.",
+      "Eine neue internationale Organisation zur Friedenssicherung wird gegründet.",
+      "Zwei britische Piloten überqueren erstmals nonstop den Atlantik.",
+      "Der Vertrag von Versailles beendet offiziell den Ersten Weltkrieg, und der Völkerbund wird gegründet."
+    ]
+  },
+  {
+    year: 1920,
+    hints: [
+      "Frauen in den Vereinigten Staaten erhalten erstmals das Wahlrecht.",
+      "Der Verkauf und Konsum von Alkohol wird in den USA offiziell verboten.",
+      "Eine neue internationale Friedensorganisation nimmt ihre Arbeit auf.",
+      "Das Frauenwahlrecht wird in den USA verankert, und die Prohibition tritt in Kraft."
+    ]
+  },
+  {
+    year: 1921,
+    hints: [
+      "Irland erhält nach blutigen Kämpfen einen Vertrag, der die Teilung der Insel besiegelt.",
+      "Eine neue politische Partei gründet sich im großen kommunistischen Reich Asiens.",
+      "Ein sowjetischer Führer führt eine neue Wirtschaftspolitik mit begrenzten Marktelementen ein.",
+      "Der Anglo-Irische Vertrag führt zum Irischen Freistaat, und die Kommunistische Partei Chinas wird gegründet."
+    ]
+  },
+  {
+    year: 1922,
+    hints: [
+      "Ein faschistischer Politiker marschiert mit seinen Anhängern auf die Hauptstadt seines Landes.",
+      "Archäologen öffnen das Grab eines jungen ägyptischen Pharaos und enthüllen nie gesehene Schätze.",
+      "Vier ehemalige Gebiete des russischen Kaiserreichs schließen sich zu einer neuen Staatskonstruktion zusammen.",
+      "Mussolini marschiert auf Rom, Howard Carter entdeckt Tutanchamuns Grab, und die UdSSR wird gegründet."
+    ]
+  },
+  {
+    year: 1923,
+    hints: [
+      "In Deutschland vernichtet eine Hyperinflation die Ersparnisse der gesamten Bevölkerung.",
+      "Ein gescheiterter Putschversuch in einer bayerischen Bierkellerhalle bringt seinen Anführer ins Gefängnis.",
+      "Aus den Trümmern des Osmanischen Reiches entsteht eine neue Republik.",
+      "Hitler scheitert mit dem Münchner Putsch, die türkische Republik wird ausgerufen, und Deutschland leidet unter Hyperinflation."
+    ]
+  },
+  {
+    year: 1924,
+    hints: [
+      "Der Gründer des sowjetischen Staates stirbt nach langer Krankheit.",
+      "Die ersten Olympischen Winterspiele der Geschichte finden in den französischen Alpen statt.",
+      "Ein amerikanischer Finanzplan soll die deutsche Wirtschaft stabilisieren.",
+      "Lenin stirbt, die ersten Olympischen Winterspiele finden in Chamonix statt, und der Dawes-Plan wird beschlossen."
+    ]
+  },
+  {
+    year: 1925,
+    hints: [
+      "Ein amerikanischer Lehrer wird angeklagt, weil er Darwins Evolutionslehre im Unterricht verwendet hat.",
+      "Europäische Mächte unterzeichnen Verträge in einer Schweizer Stadt zur Sicherung des Friedens.",
+      "Hitlers politisches Manifest erscheint in zwei Bänden.",
+      "Der Scopes-Prozess erschüttert Amerika, Hitler veröffentlicht Mein Kampf, und die Locarno-Verträge werden unterzeichnet."
+    ]
+  },
+  {
+    year: 1926,
+    hints: [
+      "Millionen britischer Arbeiter legen gleichzeitig die Arbeit nieder im größten Streik der Geschichte.",
+      "Ein amerikanischer Ingenieur zündet die erste flüssigtreibstoffbetriebene Rakete der Geschichte.",
+      "Ein junger Monarch besteigt in Japan den Chrysanthementhron.",
+      "Der britische Generalstreik lähmt das Land, Hirohito wird Kaiser, und Goddard zündet die erste Flüssigrakete."
+    ]
+  },
+  {
+    year: 1927,
+    hints: [
+      "Ein amerikanischer Pilot fliegt allein und nonstop von New York nach Paris über den Atlantik.",
+      "Der erste Tonfilm der Geschichte revolutioniert die Filmindustrie.",
+      "Josef Stalin festigt seine Alleinherrschaft durch Entmachtung seiner Rivalen.",
+      "Lindbergh überquert den Atlantik, der Tonfilm The Jazz Singer erscheint, und Stalin übernimmt die Macht."
+    ]
+  },
+  {
+    year: 1928,
+    hints: [
+      "Ein schottischer Arzt entdeckt zufällig eine Substanz, die Bakterien abtötet.",
+      "Erstmals überquert eine Frau als Passagierin den Atlantik per Flugzeug.",
+      "Eine Maus mit weißen Handschuhen feiert im Kino Premiere und wird zur Ikone.",
+      "Alexander Fleming entdeckt Penicillin, und Walt Disney präsentiert erstmals Micky Maus."
+    ]
+  },
+  {
+    year: 1929,
+    hints: [
+      "Spekulationsblasen platzen und lösen eine globale wirtschaftliche Katastrophe aus.",
+      "Millionen Anleger verlieren ihr Vermögen innerhalb weniger Tage.",
+      "Der Schwarze Donnerstag markiert den Beginn einer weltweiten Depression.",
+      "Der Börsenkrach an der Wall Street erschüttert die Weltwirtschaft."
+    ]
+  },
+  {
+    year: 1930,
+    hints: [
+      "Ein indischer Anwalt führt Tausende auf einen langen Marsch ans Meer, um Salz zu gewinnen.",
+      "Astronomen entdecken einen neunten Himmelskörper am Rand unseres Sonnensystems.",
+      "Eine südamerikanische Republik erlebt einen Militärputsch, der eine neue Ära einleitet.",
+      "Mahatma Gandhis Salzmarsch erschüttert das britische Indien, und Pluto wird entdeckt."
+    ]
+  },
+  {
+    year: 1931,
+    hints: [
+      "Japan marschiert in eine chinesische Region ein und setzt einen Marionettenstaat ein.",
+      "Das damals höchste Gebäude der Welt wird in New York feierlich eröffnet.",
+      "Spanien wird nach dem Sturz der Monarchie zur Republik.",
+      "Japan besetzt die Mandschurei, das Empire State Building öffnet, und Spanien wird Republik."
+    ]
+  },
+  {
+    year: 1932,
+    hints: [
+      "Ein Demokrat gewinnt die US-Präsidentschaftswahl und verspricht einen neuen Deal für Amerika.",
+      "Eine Brücke zwischen Sydney und seinem Vorort wird nach langer Bauzeit eröffnet.",
+      "Deutschland erlebt mehrere Wahlen, bei denen extremistische Parteien stark zulegen.",
+      "Roosevelt gewinnt die Wahl, die Sydney Harbour Bridge öffnet, und die NSDAP wird stärkste Kraft."
+    ]
+  },
+  {
+    year: 1933,
+    hints: [
+      "Ein österreichischer Gefreiter des Ersten Weltkriegs wird Regierungschef des mächtigsten Landes Europas.",
+      "Das Alkoholverbot in den Vereinigten Staaten wird nach dreizehn Jahren aufgehoben.",
+      "Ein staatliches Beschäftigungsprogramm soll Millionen Arbeitslose aus der Krise führen.",
+      "Hitler wird Reichskanzler, die Prohibition endet in den USA, und Roosevelt startet den New Deal."
+    ]
+  },
+  {
+    year: 1934,
+    hints: [
+      "Ein Blutbad innerhalb der eigenen Partei beseitigt potenzielle Rivalen des deutschen Diktators.",
+      "Die chinesischen Kommunisten beginnen einen strategischen Rückzug über Tausende von Kilometern.",
+      "Zwei amerikanische Banditen werden nach langer Verfolgungsjagd von Polizisten erschossen.",
+      "Hitlers Nacht der langen Messer, Maos Langer Marsch, und die Erschießung von Bonnie und Clyde."
+    ]
+  },
+  {
+    year: 1935,
+    hints: [
+      "Deutschland verabschiedet Rassengesetze, die Juden offiziell zu Bürgern zweiter Klasse machen.",
+      "Eine europäische Großmacht marschiert in ein ostafrikanisches Kaisertum ein.",
+      "Die Vereinigten Staaten führen ein Rentensystem für ältere Menschen ein.",
+      "Die Nürnberger Gesetze werden erlassen, Italien greift Äthiopien an, und der US Social Security Act wird verabschiedet."
+    ]
+  },
+  {
+    year: 1936,
+    hints: [
+      "Ein Bürgerkrieg bricht in einem südwesteuropäischen Land aus und wird zum Testfeld für neue Kriegstechniken.",
+      "Die Olympischen Spiele in der deutschen Hauptstadt werden zur Propagandashow eines Diktators.",
+      "Ein britischer König dankt ab, um eine geschiedene Amerikanerin heiraten zu dürfen.",
+      "Der Spanische Bürgerkrieg beginnt, Berlin richtet die Olympischen Spiele aus, und Edward VIII. dankt ab."
+    ]
+  },
+  {
+    year: 1937,
+    hints: [
+      "Das größte Passagierluftschiff der Welt explodiert beim Landen in New Jersey.",
+      "Japanische Truppen massakrieren in einer chinesischen Stadt über 100.000 Zivilisten.",
+      "Ein deutsches Bombengeschwader zerstört im Auftrag Francos eine baskische Stadt.",
+      "Das Hindenburg-Luftschiff explodiert, Japan massakriert in Nanking, und Guernica wird bombardiert."
+    ]
+  },
+  {
+    year: 1938,
+    hints: [
+      "Deutschland annektiert sein Nachbarland Österreich ohne militärischen Widerstand.",
+      "In einer Novembernacht zerstören Nationalsozialisten jüdische Geschäfte und Synagogen.",
+      "Europäische Staatschefs unterzeichnen ein Abkommen, das die Tschechoslowakei opfert.",
+      "Der Anschluss Österreichs, die Kristallnacht und das Münchner Abkommen erschüttern Europa."
+    ]
+  },
+  {
+    year: 1939,
+    hints: [
+      "Deutschland überfällt ohne Kriegserklärung ein Nachbarland und löst damit einen Weltenbrand aus.",
+      "Das Deutsche Reich und die Sowjetunion schließen einen geheimen Nichtangriffspakt.",
+      "Großbritannien und Frankreich erklären Deutschland den Krieg.",
+      "Deutschland marschiert in Polen ein und der Zweite Weltkrieg beginnt."
+    ]
+  },
+  {
+    year: 1940,
+    hints: [
+      "Über 300.000 alliierte Soldaten werden von einem französischen Strand mit Schiffen evakuiert.",
+      "Deutschlands Luftwaffe kämpft gegen die Royal Air Force um die Lufthoheit über England.",
+      "Frankreich kapituliert und ein Marschall errichtet ein Kollaborationsregime.",
+      "Die Evakuierung von Dünkirchen, die Luftschlacht um England, und Frankreich fällt an Deutschland."
+    ]
+  },
+  {
+    year: 1941,
+    hints: [
+      "Ein überraschender Angriff auf einen US-Marinestützpunkt auf einer Pazifikinsel zieht Amerika in den Krieg.",
+      "Deutschland bricht seinen Nichtangriffspakt und marschiert in die Sowjetunion ein.",
+      "Amerika und Großbritannien unterzeichnen eine Charta für eine freie Weltordnung.",
+      "Japan greift Pearl Harbor an, Deutschland überfällt die UdSSR, und die Atlantik-Charta wird unterzeichnet."
+    ]
+  },
+  {
+    year: 1942,
+    hints: [
+      "Eine US-Flotte zerstört vier japanische Flugzeugträger in einer entscheidenden Seeschlacht.",
+      "Auf einer Konferenz in einer Berliner Villa wird die systematische Vernichtung der Juden Europas beschlossen.",
+      "Deutsche Truppen dringen tief in eine sowjetische Industriestadt vor und werden eingeschlossen.",
+      "Die Seeschlacht von Midway, die Wannsee-Konferenz, und die Belagerung von Stalingrad beginnen."
+    ]
+  },
+  {
+    year: 1943,
+    hints: [
+      "Eine eingekesselte deutsche Armee kapituliert an der Wolga nach monatelangem Kampf.",
+      "Jüdische Kämpfer erheben sich im Warschauer Ghetto gegen die deutschen Besatzer.",
+      "Alliierte Truppen landen in Sizilien und beginnen die Befreiung Italiens.",
+      "Die Wehrmacht kapituliert in Stalingrad, der Warschauer Ghetto-Aufstand beginnt, und die Alliierten landen in Italien."
+    ]
+  },
+  {
+    year: 1944,
+    hints: [
+      "Die größte Amphibienlandeoperation der Geschichte findet an der normannischen Küste statt.",
+      "Alliierte Streitkräfte befreien die französische Hauptstadt nach vier Jahren Besatzung.",
+      "Eine letzte deutsche Großoffensive im Westen bricht zusammen.",
+      "D-Day: Die Alliierten landen in der Normandie, Paris wird befreit, und die Ardennenoffensive scheitert."
+    ]
+  },
+  {
+    year: 1945,
+    hints: [
+      "Zwei Städte in Ostasien werden durch eine neuartige Waffe in Schutt und Asche gelegt.",
+      "Die größte militärische Auseinandersetzung der Geschichte endet auf zwei Kontinenten.",
+      "Adolf Hitler stirbt in Berlin, das Deutsche Reich kapituliert bedingungslos.",
+      "Der Zweite Weltkrieg endet mit der Kapitulation Deutschlands und Japans, die UNO wird gegründet."
+    ]
+  },
+  {
+    year: 1946,
+    hints: [
+      "Ein britischer Staatsmann warnt in einer amerikanischen Universitätsstadt vor einem Eisernen Vorhang.",
+      "Ein internationales Tribunal verurteilt die führenden Kriegsverbrecher des Dritten Reiches.",
+      "Eine südostasiatische Inselrepublik erhält nach amerikanischer Besatzung ihre Unabhängigkeit.",
+      "Churchill hält seine Eiserner-Vorhang-Rede, die Nürnberger Urteile werden gesprochen, und die Philippinen werden unabhängig."
+    ]
+  },
+  {
+    year: 1947,
+    hints: [
+      "Der größte Kolonialstaat der Welt entlässt seinen wichtigsten Besitz in die Unabhängigkeit.",
+      "Ein amerikanischer General schlägt einen Plan vor, Europa mit Milliardenhilfen wieder aufzubauen.",
+      "Antike Schriften werden in Tonkrügen in einer Höhle nahe dem Toten Meer entdeckt.",
+      "Indien und Pakistan werden unabhängig, der Marshallplan wird verkündet, und die Toten-Meer-Rollen werden entdeckt."
+    ]
+  },
+  {
+    year: 1948,
+    hints: [
+      "Ein neuer Staat im Nahen Osten wird ausgerufen – einen Tag später greifen ihn fünf Nachbarländer an.",
+      "Die Sowjetunion blockiert alle Landwege in eine geteilte europäische Hauptstadt.",
+      "Die Vereinten Nationen verabschieden ein Dokument, das die Rechte aller Menschen weltweit verbürgen soll.",
+      "Israel wird gegründet, die Berlin-Blockade beginnt, und die Allgemeine Erklärung der Menschenrechte wird beschlossen."
+    ]
+  },
+  {
+    year: 1949,
+    hints: [
+      "Westliche Demokratien gründen ein Militärbündnis zur gemeinsamen Verteidigung.",
+      "Der kommunistische Führer einer asiatischen Großmacht ruft in Peking seine Volksrepublik aus.",
+      "Das besiegte Deutschland wird in zwei Staaten mit unterschiedlichen Gesellschaftssystemen geteilt.",
+      "Die NATO wird gegründet, Mao ruft die Volksrepublik China aus, und Deutschland wird in BRD und DDR geteilt."
+    ]
+  },
+  {
+    year: 1950,
+    hints: [
+      "Nordkoreanische Truppen überschreiten den 38. Breitengrad und marschieren in den Süden.",
+      "Ein amerikanischer Senator behauptet, das Außenministerium sei von Kommunisten durchdrungen.",
+      "Eine erste Kreditkarte für Restaurantbesuche wird in New York ausgegeben.",
+      "Der Koreakrieg beginnt, McCarthys Kommunistenhatz erschüttert Amerika, und die Diners Club Card erscheint."
+    ]
+  },
+  {
+    year: 1951,
+    hints: [
+      "Die USA testen auf einem Pazifikatoll eine Waffe, die eine Insel völlig auslöscht.",
+      "Australien, Neuseeland und die USA unterzeichnen einen Verteidigungspakt.",
+      "Das nordafrikanische Libyen erlangt unter UN-Vermittlung seine Unabhängigkeit.",
+      "Die USA testen Nuklearwaffen im Pazifik, der ANZUS-Pakt wird geschlossen, und Libyen wird unabhängig."
+    ]
+  },
+  {
+    year: 1952,
+    hints: [
+      "Die Vereinigten Staaten testen die erste Wasserstoffbombe auf einem Pazifikatoll.",
+      "Ein amerikanischer General und Kriegsheld wird zum Präsidenten gewählt.",
+      "Großbritannien testet seine erste Atombombe und wird zur dritten Atommacht.",
+      "Die USA testen die Wasserstoffbombe, Eisenhower wird Präsident, und Großbritannien tritt dem Atomclub bei."
+    ]
+  },
+  {
+    year: 1953,
+    hints: [
+      "Zwei Wissenschaftler in Cambridge entschlüsseln die Bauanleitung des Lebens selbst.",
+      "Der Koreakrieg endet mit einem Waffenstillstand, jedoch ohne Friedensvertrag.",
+      "Eine britische Expedition erreicht erstmals den Gipfel des höchsten Berges der Welt.",
+      "Watson und Crick veröffentlichen die Struktur der DNS, Edmund Hillary besteigt den Everest, und Stalin stirbt."
+    ]
+  },
+  {
+    year: 1954,
+    hints: [
+      "Das höchste US-Gericht erklärt die Rassentrennung in Schulen für verfassungswidrig.",
+      "Ein Unabhängigkeitskrieg bricht in einer nordafrikanischen französischen Kolonie aus.",
+      "Das erste atomgetriebene U-Boot der Welt wird in den USA in Dienst gestellt.",
+      "Brown v. Board of Education beendet Schulrassentrennung, der Algerienkrieg beginnt, und die Nautilus wird in Dienst gestellt."
+    ]
+  },
+  {
+    year: 1955,
+    hints: [
+      "Eine Schneiderin verweigert einem weißen Fahrgast in einem US-Bus ihren Sitzplatz.",
+      "Ein Busboykott in Montgomery, Alabama, erschüttert das Rassentrennungssystem der USA.",
+      "Der zivile Ungehorsam einer einzelnen Frau gibt der Bürgerrechtsbewegung enormen Schwung.",
+      "Rosa Parks wird verhaftet und löst damit den Montgomery Bus Boycott aus, Westdeutschland tritt der NATO bei."
+    ]
+  },
+  {
+    year: 1956,
+    hints: [
+      "Ägypten nationalisiert einen wichtigen Wasserweg, was Großbritannien, Frankreich und Israel zu einer Invasion veranlasst.",
+      "Ungarische Bürger erheben sich gegen die sowjetische Herrschaft und werden niedergeschlagen.",
+      "Ein junger Musiker aus Memphis erschüttert mit seinen Auftritten das amerikanische Fernsehen.",
+      "Die Suez-Krise, die Ungarische Revolution, und Elvis Presleys Aufstieg prägen das Jahr."
+    ]
+  },
+  {
+    year: 1957,
+    hints: [
+      "Ein metallener Ball, der piept, umkreist die Erde und versetzt den Westen in Schock.",
+      "Sechs westeuropäische Länder unterzeichnen einen Vertrag zur wirtschaftlichen Einigung.",
+      "Ghana wird als erstes Land südlich der Sahara in die Unabhängigkeit entlassen.",
+      "Der Sputnik wird gestartet, die Römer Verträge begründen die EWG, und Ghana wird unabhängig."
+    ]
+  },
+  {
+    year: 1958,
+    hints: [
+      "Eine neue US-Bundesbehörde für Raumfahrt und Luftfahrt wird gegründet.",
+      "Ein französischer General kehrt an die Macht zurück, um eine Staatskrise zu lösen.",
+      "China startet eine Kampagne zur rapiden Industrialisierung, die in Millionen Hungertoten endet.",
+      "Die NASA wird gegründet, de Gaulle kehrt in Frankreich zurück, und Chinas Großer Sprung nach vorn beginnt."
+    ]
+  },
+  {
+    year: 1959,
+    hints: [
+      "Ein bärtiger Guerillaführer übernimmt die Macht auf einer karibischen Insel nach langem Kampf.",
+      "Der geistliche Führer Tibets flieht vor der chinesischen Armee nach Indien.",
+      "Zwei Territorien werden als 49. und 50. Bundesstaat in die USA aufgenommen.",
+      "Fidel Castro übernimmt Kuba, der Dalai Lama flieht aus Tibet, Alaska und Hawaii werden US-Bundesstaaten."
+    ]
+  },
+  {
+    year: 1960,
+    hints: [
+      "Ein amerikanisches Spionageflugzeug wird über der Sowjetunion abgeschossen.",
+      "Siebzehn afrikanische Länder werden in einem einzigen Jahr unabhängig.",
+      "Ein junger Senator gewinnt knapp die US-Präsidentschaftswahl gegen einen erfahrenen Vizepräsidenten.",
+      "Der U-2-Zwischenfall, das Jahr Afrikas mit 17 neuen Staaten, und Kennedy wird Präsident."
+    ]
+  },
+  {
+    year: 1961,
+    hints: [
+      "Ein sowjetischer Pilot umrundet die Erde in weniger als zwei Stunden und wird zum Welthelden.",
+      "Eine Betonmauer teilt plötzlich eine europäische Hauptstadt und trennt Familien.",
+      "Juri Gagarin wird als erster Mensch im Weltraum gefeiert.",
+      "Der Bau der Berliner Mauer beginnt und Juri Gagarin reist als erster Mensch ins All."
+    ]
+  },
+  {
+    year: 1962,
+    hints: [
+      "Amerikanische Spionageflugzeuge entdecken sowjetische Raketenbasen auf einer karibischen Insel.",
+      "Die Welt steht dreizehn Tage lang am Rande eines Atomkriegs.",
+      "Ein schottischer Geheimagent feiert seine Kinopremiere.",
+      "Die Kubakrise bringt die Welt an den Rand des Atomkriegs, und James Bond erscheint erstmals im Kino."
+    ]
+  },
+  {
+    year: 1963,
+    hints: [
+      "In einer texanischen Großstadt fallen drei Schüsse, die die westliche Welt für immer verändern.",
+      "Ein Bürgerrechtler hält vor 250.000 Menschen eine Rede über einen Traum.",
+      "Lee Harvey Oswald wird als Täter verhaftet, kurz darauf selbst erschossen.",
+      "US-Präsident John F. Kennedy wird in Dallas erschossen, und Martin Luther King hält seine Traumrede."
+    ]
+  },
+  {
+    year: 1964,
+    hints: [
+      "Der US-Kongress verabschiedet ein Gesetz, das die Diskriminierung aufgrund von Rasse oder Geschlecht verbietet.",
+      "Ein gefälschter Angriff im Golf von Tonkin rechtfertigt die massive Ausweitung des US-Engagements in Asien.",
+      "Ein südafrikanischer Anwalt wird zu lebenslanger Haft verurteilt.",
+      "Der Civil Rights Act, der Tonkin-Zwischenfall, und Mandelas Verurteilung prägen das Jahr."
+    ]
+  },
+  {
+    year: 1965,
+    hints: [
+      "Amerikanische Kampftruppen landen erstmals in großer Zahl in Südostasien.",
+      "Ein führender schwarzer Bürgerrechtler wird bei einer öffentlichen Rede erschossen.",
+      "Indien und Pakistan führen einen kurzen aber heftigen Krieg um Kaschmir.",
+      "US-Kampftruppen landen in Vietnam, Malcolm X wird erschossen, und Indien und Pakistan kämpfen."
+    ]
+  },
+  {
+    year: 1966,
+    hints: [
+      "Mao Zedong entfesselt eine Bewegung, die chinesische Intellektuelle und Traditionen zerstört.",
+      "Das US-Gesundheitsprogramm für ältere Bürger tritt in Kraft.",
+      "Ein sowjetisches Raumschiff landet als erstes weich auf der Oberfläche des Mondes.",
+      "Maos Kulturrevolution beginnt, Medicare startet in den USA, und Luna 9 landet sanft auf dem Mond."
+    ]
+  },
+  {
+    year: 1967,
+    hints: [
+      "Israel besiegt in sechs Tagen die Armeen mehrerer arabischer Nachbarstaaten.",
+      "San Francisco erlebt einen Sommer voller Hippies, Liebe und Gegenkultur.",
+      "Der südamerikanische Revolutionär Ernesto Guevara wird in Bolivien erschossen.",
+      "Der Sechs-Tage-Krieg, der Summer of Love, und die Erschießung Che Guevaras prägen das Jahr."
+    ]
+  },
+  {
+    year: 1968,
+    hints: [
+      "Ein Bürgerrechtler und ein Präsidentschaftskandidat werden innerhalb von zwei Monaten erschossen.",
+      "Ein Überraschungsangriff kommunistischer Kräfte erschüttert den Glauben an einen US-Sieg in Asien.",
+      "Die Tschechoslowakei erlebt einen Frühling der Freiheit, der von sowjetischen Panzern niedergewalzt wird.",
+      "Martin Luther King und Robert Kennedy werden erschossen, der Prager Frühling endet, die Tet-Offensive erschüttert Vietnam."
+    ]
+  },
+  {
+    year: 1969,
+    hints: [
+      "Ein Schritt eines einzelnen Menschen markiert den bisher größten Meilenstein für die gesamte Menschheit.",
+      "Ein legendäres Musikfestival versammelt über 400.000 Menschen im US-Bundesstaat New York.",
+      "Die Apollo-Mission landet erfolgreich auf dem Erdtrabanten.",
+      "Neil Armstrong betritt als erster Mensch den Mond, und Woodstock findet statt."
+    ]
+  },
+  {
+    year: 1970,
+    hints: [
+      "Nationalgardisten erschießen auf einem amerikanischen Universitätscampus vier protestierende Studenten.",
+      "Die berühmteste Rockband der Welt löst sich nach zehn gemeinsamen Jahren auf.",
+      "Die erste Feier des Umweltbewusstseins bringt Millionen Amerikaner auf die Straße.",
+      "Die Schüsse von Kent State, das Ende der Beatles, und der erste Earth Day prägen Amerika."
+    ]
+  },
+  {
+    year: 1971,
+    hints: [
+      "Eine neue Nation entsteht nach einem Krieg zwischen zwei Teilen Pakistans.",
+      "Geheime Regierungsdokumente über den Vietnamkrieg werden in Zeitungen veröffentlicht.",
+      "Ein amerikanischer Chiphersteller bringt den ersten kommerziellen Mikroprozessor auf den Markt.",
+      "Bangladesch wird unabhängig, die Pentagon Papers erscheinen, und Intel stellt den ersten Mikroprozessor vor."
+    ]
+  },
+  {
+    year: 1972,
+    hints: [
+      "Ein amerikanischer Präsident besucht das kommunistische China und bricht damit ein zwanzigjähriges Tabu.",
+      "Einbrecher werden bei einem Einbruch in einen Washingtoner Bürokomplex der Opposition ertappt.",
+      "Palästinensische Terroristen nehmen israelische Sportler bei den Olympischen Spielen als Geiseln.",
+      "Nixon besucht China, der Watergate-Einbruch beginnt, und das Münchner Olympia-Massaker erschüttert die Welt."
+    ]
+  },
+  {
+    year: 1973,
+    hints: [
+      "Arabische Staaten überfallen Israel am höchsten jüdischen Feiertag.",
+      "Arabische Ölförderländer verhängen ein Embargo und lösen eine globale Energiekrise aus.",
+      "Das US-Oberste Gericht entscheidet, dass Frauen das Recht auf Abtreibung haben.",
+      "Der Jom-Kippur-Krieg, die Ölkrise, das Roe-v.-Wade-Urteil, und Pinochets Putsch in Chile prägen das Jahr."
+    ]
+  },
+  {
+    year: 1974,
+    hints: [
+      "Ein amerikanischer Präsident tritt als erster in der Geschichte seines Amtes zurück.",
+      "Portugal beendet mit einem Militärputsch seine jahrzehntelange Diktatur.",
+      "Die Watergate-Affäre zwingt den Verantwortlichen zur Aufgabe seines Amtes.",
+      "Nixon tritt wegen Watergate zurück, und die Nelkenrevolution beendet Portugals Diktatur."
+    ]
+  },
+  {
+    year: 1975,
+    hints: [
+      "Die letzten amerikanischen Truppen verlassen Saigon, als kommunistische Kräfte die Stadt einnehmen.",
+      "Zwei junge Männer gründen in einem Vorort von Seattle ein Softwareunternehmen.",
+      "In Kambodscha übernimmt eine brutale Bewegung die Macht und beginnt einen Massenmord.",
+      "Saigon fällt, Microsoft wird gegründet, und die Roten Khmer übernehmen Kambodscha."
+    ]
+  },
+  {
+    year: 1976,
+    hints: [
+      "Die Vereinigten Staaten feiern den zweihundertsten Jahrestag ihrer Gründung.",
+      "Schwarze Schüler in einem südafrikanischen Township rebellieren gegen die Apartheidpolitik.",
+      "Zwei Männer in einer Garage in Kalifornien gründen ein Unternehmen, das die Welt verändern wird.",
+      "Die USA feiern ihr Bicentennial, der Soweto-Aufstand erschüttert Südafrika, und Apple wird gegründet."
+    ]
+  },
+  {
+    year: 1977,
+    hints: [
+      "Ein Science-Fiction-Film verändert die Filmbranche und Popkultur für immer.",
+      "Ein amerikanischer Rockstar stirbt in seinem Haus in Memphis.",
+      "Jimmy Carter wird als neuer US-Präsident vereidigt.",
+      "Star Wars kommt ins Kino, Elvis Presley stirbt, und Jimmy Carter wird US-Präsident."
+    ]
+  },
+  {
+    year: 1978,
+    hints: [
+      "Israel und Ägypten schließen unter US-Vermittlung ein historisches Friedensabkommen.",
+      "Das erste durch künstliche Befruchtung gezeugte Baby der Welt wird in England geboren.",
+      "Über 900 Mitglieder einer amerikanischen Sekte sterben in einem Massenselbstmord in Südamerika.",
+      "Die Camp-David-Vereinbarungen, Louise Brown als erstes Retortenbaby, und der Massenselbstmord in Jonestown."
+    ]
+  },
+  {
+    year: 1979,
+    hints: [
+      "Eine islamische Revolution stürzt den Schah des Irans und errichtet eine Theokratie.",
+      "Die Sowjetunion marschiert in ein zentralasiatisches Nachbarland ein.",
+      "Eine britische Konservative wird als erste Frau Premierministerin ihres Landes.",
+      "Die Iranische Revolution, der Sowjeteinmarsch in Afghanistan, und Thatchers Amtsübernahme prägen das Jahr."
+    ]
+  },
+  {
+    year: 1980,
+    hints: [
+      "Ein ehemaliger Schauspieler und Gouverneur wird zum Präsidenten der Vereinigten Staaten gewählt.",
+      "Ein Mitglied der Beatles wird vor seinem New Yorker Haus erschossen.",
+      "Ein Vulkan im US-Bundesstaat Washington explodiert und tötet über 50 Menschen.",
+      "Reagan wird Präsident, John Lennon wird erschossen, und der Mount St. Helens bricht aus."
+    ]
+  },
+  {
+    year: 1981,
+    hints: [
+      "Ärzte beschreiben erstmals eine mysteriöse Immunschwächekrankheit bei jungen homosexuellen Männern.",
+      "Ein Attentäter schießt auf den amerikanischen Präsidenten, der knapp überlebt.",
+      "Der erste Personal Computer von IBM revolutioniert die Arbeitswelt.",
+      "AIDS wird erstmals beschrieben, Reagan überlebt ein Attentat, und IBM bringt den ersten PC auf den Markt."
+    ]
+  },
+  {
+    year: 1982,
+    hints: [
+      "Großbritannien führt einen Krieg um eine kleine Inselgruppe im Südatlantik.",
+      "Israelische Truppen marschieren in den Libanon ein.",
+      "Ein außerirdisches Wesen, das sich in einem Vorstadt-Haus versteckt, bewegt Millionen Kinobesucher.",
+      "Der Falklandkrieg, die israelische Invasion im Libanon, und Spielbergs E.T. prägen das Jahr."
+    ]
+  },
+  {
+    year: 1983,
+    hints: [
+      "Ein amerikanischer Präsident kündigt eine Raketenabwehrinitiative an, die als Krieg der Sterne bekannt wird.",
+      "Selbstmordattentäter töten über 300 US- und französische Soldaten in Beirut.",
+      "Die USA marschieren in ein kleines karibisches Inselland ein.",
+      "Reagan schlägt SDI vor, die Beirut-Bombenanschläge töten Hunderte Soldaten, und die USA marschieren in Grenada ein."
+    ]
+  },
+  {
+    year: 1984,
+    hints: [
+      "Ein Giftgasunfall in einer indischen Stadt tötet Tausende von Menschen.",
+      "Ein amerikanischer Computerhersteller bringt einen revolutionären Personal Computer mit grafischer Oberfläche auf den Markt.",
+      "Die indische Premierministerin wird von ihren eigenen Leibwächtern erschossen.",
+      "Die Bhopal-Gaskatastrophe, der Apple Macintosh, und Indira Gandhis Ermordung prägen das Jahr."
+    ]
+  },
+  {
+    year: 1985,
+    hints: [
+      "Ein reformorientierter sowjetischer Politiker übernimmt die Führung und beginnt eine Ära des Wandels.",
+      "Das größte Popkonzert der Geschichte sammelt Gelder für hungernde Afrikaner.",
+      "Ein schweres Erdbeben verwüstet die Hauptstadt Mexikos und tötet Tausende.",
+      "Gorbatschow wird Generalsekretär, Live Aid findet statt, und Mexiko City wird vom Erdbeben erschüttert."
+    ]
+  },
+  {
+    year: 1986,
+    hints: [
+      "Ein Reaktorunfall in der Ukraine verseucht weite Teile Europas mit radioaktivem Fallout.",
+      "Das Space-Shuttle Challenger explodiert 73 Sekunden nach dem Start vor laufenden Kameras.",
+      "Ein Kernreaktor in der Sowjetunion explodiert und eine Sperrzone wird eingerichtet.",
+      "In Tschernobyl ereignet sich der schlimmste Atomunfall der Geschichte, und die Challenger explodiert."
+    ]
+  },
+  {
+    year: 1987,
+    hints: [
+      "Die Aktienmärkte weltweit erleben an einem einzigen Tag einen katastrophalen Einbruch.",
+      "Die USA und die Sowjetunion unterzeichnen einen Vertrag zur Abschaffung mittelreichweitiger Raketen.",
+      "Palästinenser beginnen einen organisierten Aufstand gegen die israelische Besatzung.",
+      "Der Schwarze Montag erschüttert die Börsen, der INF-Vertrag wird unterzeichnet, und die erste Intifada beginnt."
+    ]
+  },
+  {
+    year: 1988,
+    hints: [
+      "Eine Passagiermaschine explodiert über einer schottischen Kleinstadt.",
+      "Sowjetische Truppen beginnen ihren Rückzug aus einem zentralasiatischen Land nach fast einem Jahrzehnt.",
+      "Die Olympischen Sommerspiele finden in der südkoreanischen Hauptstadt statt.",
+      "Pan Am Flug 103 explodiert über Lockerbie, die Sowjets verlassen Afghanistan, und Seoul richtet die Olympischen Spiele aus."
+    ]
+  },
+  {
+    year: 1989,
+    hints: [
+      "Ein Bauwerk, das jahrzehntelang ein Land und Familien trennte, fällt unter dem Jubel der Massen.",
+      "In China wird ein friedlicher Protest auf dem Platz des Himmlischen Friedens gewaltsam niedergeschlagen.",
+      "Ostdeutsche Bürger strömen durch geöffnete Grenzübergänge in den Westen.",
+      "Die Berliner Mauer fällt, das Tiananmen-Massaker erschüttert die Welt, und Osteuropa befreit sich."
+    ]
+  },
+  {
+    year: 1990,
+    hints: [
+      "Der bekannteste politische Gefangene der Welt wird nach 27 Jahren Haft freigelassen.",
+      "Ein arabischer Diktator marschiert in ein benachbartes ölreiches Emirat ein.",
+      "Die beiden deutschen Staaten vereinigen sich wieder nach 45 Jahren Teilung.",
+      "Mandela wird freigelassen, Irak besetzt Kuwait, und Deutschland wird wiedervereinigt."
+    ]
+  },
+  {
+    year: 1991,
+    hints: [
+      "Eine Supermacht, die über sechs Jahrzehnte die halbe Welt beeinflusste, zerbricht in viele Teile.",
+      "Eine internationale Koalition befreit ein kleines Emirat am Persischen Golf in einem kurzen Krieg.",
+      "Der Kalte Krieg endet endgültig mit dem Zerfall einer Weltmacht.",
+      "Die Sowjetunion löst sich auf, der Golfkrieg befreit Kuwait, und Jugoslawien beginnt zu zerfallen."
+    ]
+  },
+  {
+    year: 1992,
+    hints: [
+      "Europäische Nationen unterzeichnen einen Vertrag, der den Grundstein für eine politische Union legt.",
+      "Rassenunruhen nach dem Freispruch von Polizisten, die einen schwarzen Autofahrer verprügelten, erschüttern Los Angeles.",
+      "Ein Gouverneur aus Arkansas gewinnt die US-Präsidentschaftswahl.",
+      "Der Maastricht-Vertrag, die LA-Riots, und Clintons Wahlsieg prägen das Jahr."
+    ]
+  },
+  {
+    year: 1993,
+    hints: [
+      "Israel und die PLO erkennen sich gegenseitig an und unterzeichnen ein Friedensabkommen.",
+      "Ein Bombenanschlag in der Tiefgarage eines New Yorker Wolkenkratzers tötet sechs Menschen.",
+      "Der Europäische Binnenmarkt tritt in Kraft und der Maastricht-Vertrag schafft die Europäische Union.",
+      "Die Oslo-Vereinbarungen, das erste WTC-Attentat, und die EU-Gründung prägen das Jahr."
+    ]
+  },
+  {
+    year: 1994,
+    hints: [
+      "In einem afrikanischen Land werden innerhalb von 100 Tagen bis zu einer Million Menschen ermordet.",
+      "Der erste feste Tunnel unter einem berühmten europäischen Meeresarm wird eröffnet.",
+      "Ein schwarzer Anwalt wird als erster Präsident eines zuvor von Weißen beherrschten Landes gewählt.",
+      "Ruandas Genozid, der Kanaltunnel öffnet, und Nelson Mandela wird Südafrikas Präsident."
+    ]
+  },
+  {
+    year: 1995,
+    hints: [
+      "Eine Bombe zerstört ein Bundesgebäude in einer amerikanischen Stadt und tötet 168 Menschen.",
+      "Bosnische Serben massakrieren Tausende von Muslimen in einer als sicher geltenden Zone.",
+      "Das populärste Betriebssystem für PCs erscheint in einer neuen, lang erwarteten Version.",
+      "Oklahoma City Bombing, das Massaker von Srebrenica, Rabins Ermordung, und Windows 95 erscheinen."
+    ]
+  },
+  {
+    year: 1996,
+    hints: [
+      "Wissenschaftler klonen in Schottland erstmals ein Säugetier aus einer Körperzelle.",
+      "Die Taliban erobern die afghanische Hauptstadt und errichten eine strenge islamische Herrschaft.",
+      "Die Olympischen Spiele finden in einer amerikanischen Stadt im Süden statt.",
+      "Dolly das Schaf wird geklont, die Taliban nehmen Kabul ein, und Atlanta richtet die Olympischen Spiele aus."
+    ]
+  },
+  {
+    year: 1997,
+    hints: [
+      "Die frühere britische Kronkolonie in Asien wird nach 99 Jahren zurückgegeben.",
+      "Die populärste Prinzessin der Welt stirbt bei einem Autounfall in einem Pariser Tunnel.",
+      "Ein Buch über einen jungen Zauberer beginnt eine weltweite literarische Sensation.",
+      "Hongkong kehrt zu China zurück, Prinzessin Diana stirbt, und Harry Potter erscheint erstmals."
+    ]
+  },
+  {
+    year: 1998,
+    hints: [
+      "Zwei Doktoranden der Stanford University entwickeln eine Suchmaschine, die alles verändert.",
+      "Ein US-Präsident wird wegen einer Affäre mit einer Praktikantin vom Repräsentantenhaus angeklagt.",
+      "Nordirland erhält durch ein historisches Abkommen eine Chance auf dauerhaften Frieden.",
+      "Google wird gegründet, Clinton wird angeklagt, und das Karfreitagsabkommen wird in Nordirland unterzeichnet."
+    ]
+  },
+  {
+    year: 1999,
+    hints: [
+      "Eine neue gemeinsame Währung wird von elf europäischen Ländern eingeführt.",
+      "Die NATO bombardiert Serbien wegen seiner Politik im Kosovo.",
+      "Schüler erschießen in einer amerikanischen Schule zwölf Mitschüler und einen Lehrer.",
+      "Der Euro wird eingeführt, NATO bombardiert Serbien, und das Columbine-Massaker erschüttert Amerika."
+    ]
+  },
+  {
+    year: 2000,
+    hints: [
+      "Die Welt bereitet sich auf einen Computerkollaps vor, der dann ausbleibt.",
+      "Die Dotcom-Blase platzt und vernichtet Billionen von Börsenwert.",
+      "Ein ehemaliger KGB-Offizier wird Präsident der Russischen Föderation.",
+      "Der Y2K-Bug bleibt aus, die Dotcom-Blase platzt, und Putin wird russischer Präsident."
+    ]
+  },
+  {
+    year: 2001,
+    hints: [
+      "Vier koordinierte Angriffe auf US-Ziele verändern die globale Sicherheitspolitik grundlegend.",
+      "Zwei Symbole des Weltfinanzwesens in Manhattan kollabieren nach Flugzeugeinschlägen.",
+      "Al-Qaida entführt vier Passagierflugzeuge und steuert sie in Gebäude.",
+      "Die Terroranschläge vom elften September erschüttern die Welt, und die USA marschieren in Afghanistan ein."
+    ]
+  },
+  {
+    year: 2002,
+    hints: [
+      "Euro-Münzen und -Scheine ersetzen in zwölf Ländern die nationalen Währungen.",
+      "Der Internationale Strafgerichtshof nimmt in Den Haag seine Arbeit auf.",
+      "Bombenanschläge auf der indonesischen Ferieninsel töten über 200 Touristen.",
+      "Euro-Bargeld wird eingeführt, der ICC beginnt, und Bombenanschläge erschüttern Bali."
+    ]
+  },
+  {
+    year: 2003,
+    hints: [
+      "Eine US-geführte Koalition marschiert ohne UN-Mandat in einen arabischen Wüstenstaat ein.",
+      "Das Raumfahrtshuttle zerbricht beim Wiedereintritt in die Atmosphäre und alle sieben Besatzungsmitglieder sterben.",
+      "Eine neuartige Atemwegserkrankung breitet sich von Asien auf die ganze Welt aus.",
+      "Der Irakkrieg beginnt, die Columbia-Katastrophe erschüttert die NASA, und SARS verbreitet sich weltweit."
+    ]
+  },
+  {
+    year: 2004,
+    hints: [
+      "Ein Erdbeben im Indischen Ozean löst einen Tsunami aus, der fast 230.000 Menschen tötet.",
+      "Zehn neue Länder, meist aus Osteuropa, treten der Europäischen Union bei.",
+      "Ein Student in Harvard entwickelt eine Plattform zum Vernetzen, die die Welt verändert.",
+      "Der Tsunami im Indischen Ozean, die EU-Erweiterung, und die Gründung von Facebook prägen das Jahr."
+    ]
+  },
+  {
+    year: 2005,
+    hints: [
+      "Ein Wirbelsturm überschwemmt eine amerikanische Küstenstadt und offenbart katastrophales Behördenversagen.",
+      "Der älteste regierende Papst der jüngeren Geschichte stirbt nach langem Leiden.",
+      "Eine konservative Politikerin wird erste Kanzlerin der größten Volkswirtschaft Europas.",
+      "Hurrikan Katrina verwüstet New Orleans, Papst Johannes Paul II. stirbt, und Angela Merkel wird Kanzlerin."
+    ]
+  },
+  {
+    year: 2006,
+    hints: [
+      "Nordkorea zündet seine erste Atomwaffe und wird zur neunten Atommacht.",
+      "Ein gestürzter arabischer Diktator wird nach einem Schnellverfahren hingerichtet.",
+      "Ein Kurznachrichtendienst, bei dem Nachrichten nur 140 Zeichen haben dürfen, wird gestartet.",
+      "Nordkorea testet eine Atomwaffe, Saddam Hussein wird hingerichtet, und Twitter wird gegründet."
+    ]
+  },
+  {
+    year: 2007,
+    hints: [
+      "Ein amerikanisches Technologieunternehmen stellt ein Gerät vor, das Telefon, Computer und Musik vereint.",
+      "Auf dem amerikanischen Immobilienmarkt platzt eine Blase und erschüttert das Weltfinanzsystem.",
+      "Ein schottischer Finanzminister wird britischer Premierminister.",
+      "Apple präsentiert das erste iPhone, die Finanzkrise beginnt, und Gordon Brown wird Premierminister."
+    ]
+  },
+  {
+    year: 2008,
+    hints: [
+      "Die größte Finanzpleite der Geschichte: Eine amerikanische Investmentbank bricht zusammen.",
+      "Peking richtet die Olympischen Sommerspiele aus und zeigt China als aufsteigende Weltmacht.",
+      "Ein afroamerikanischer Senator aus Illinois wird als erster schwarzer US-Präsident gewählt.",
+      "Lehman Brothers kollabiert, Peking hält die Olympischen Spiele ab, und Obama wird Präsident."
+    ]
+  },
+  {
+    year: 2009,
+    hints: [
+      "Der erste afroamerikanische Präsident der USA tritt sein Amt an.",
+      "Eine neue Grippevariation breitet sich von Mexiko aus zur weltweiten Pandemie.",
+      "Eine verschlüsselte digitale Währung ohne Zentralbank wird erstmals beschrieben.",
+      "Obama wird als erster schwarzer US-Präsident vereidigt, H1N1 wird zur Pandemie, und Bitcoin entsteht."
+    ]
+  },
+  {
+    year: 2010,
+    hints: [
+      "Ein Erdbeben verwüstet die Hauptstadt des ärmsten Landes der westlichen Hemisphäre.",
+      "Eine explodierende Ölbohrplattform im Golf von Mexiko verursacht die schlimmste Ölkatastrophe der US-Geschichte.",
+      "Massenproteste in Tunesien stürzen einen Diktator und leiten einen arabischen Frühling ein.",
+      "Haiti-Erdbeben, Deepwater Horizon, WikiLeaks und der Beginn des Arabischen Frühlings prägen das Jahr."
+    ]
+  },
+  {
+    year: 2011,
+    hints: [
+      "Das meistgesuchte Mitglied einer Terrororganisation wird von US-Spezialkräften in Pakistan erschossen.",
+      "Ein Erdbeben und der folgende Tsunami verursachen eine Atomkatastrophe in Japan.",
+      "Das jüngste Land der Welt entsteht durch eine Volksabstimmung im südlichen Afrika.",
+      "Osama bin Laden wird getötet, Fukushima explodiert, und Südsudan wird unabhängig."
+    ]
+  },
+  {
+    year: 2012,
+    hints: [
+      "Ein Schütze tötet 20 Grundschulkinder und sechs Erwachsene in Connecticut.",
+      "Ein NASA-Fahrzeug landet auf dem Mars und beginnt seine wissenschaftliche Mission.",
+      "London richtet zum dritten Mal in seiner Geschichte die Olympischen Sommerspiele aus.",
+      "Sandy Hook Massaker erschüttert Amerika, Curiosity landet auf dem Mars, und London hält die Olympischen Spiele."
+    ]
+  },
+  {
+    year: 2013,
+    hints: [
+      "Ein Geheimdienstmitarbeiter enthüllt massenhafte Überwachungsprogramme der USA und flieht ins Ausland.",
+      "Der erste lateinamerikanische Papst der Geschichte wird gewählt.",
+      "Zwei Bomben explodieren am Ziel des berühmtesten Marathons der Welt.",
+      "Snowden enthüllt die NSA-Spionage, Papst Franziskus wird gewählt, und Boston wird Ziel eines Bombenanschlags."
+    ]
+  },
+  {
+    year: 2014,
+    hints: [
+      "Russland annektiert eine ukrainische Halbinsel und löst eine internationale Krise aus.",
+      "Eine islamistische Miliz ruft in weiten Teilen des Irak und Syriens ein Kalifat aus.",
+      "Ein westafrikanischer Ausbruch einer tödlichen Viruskrankheit tötet über 11.000 Menschen.",
+      "Russland annektiert die Krim, der IS ruft ein Kalifat aus, und der Ebola-Ausbruch tötet Tausende."
+    ]
+  },
+  {
+    year: 2015,
+    hints: [
+      "Koordinierte Terroranschläge in der französischen Hauptstadt töten über 130 Menschen.",
+      "Hunderte von Flüchtlingen ertrinken im Mittelmeer, während Europa über die Aufnahme streitet.",
+      "Das US-Oberste Gericht legalisiert die gleichgeschlechtliche Ehe in allen Bundesstaaten.",
+      "Pariser Terroranschläge, die Flüchtlingskrise, und die Legalisierung der Homo-Ehe in den USA prägen das Jahr."
+    ]
+  },
+  {
+    year: 2016,
+    hints: [
+      "Die Briten stimmen überraschend für den Austritt aus der Europäischen Union.",
+      "Ein Immobilienmilliardär gewinnt überraschend die US-Präsidentschaftswahl.",
+      "Die syrische Stadt Aleppo fällt nach jahrelanger Belagerung an Regierungstruppen.",
+      "Brexit-Referendum, Trumps Wahlsieg, und der Fall Aleppos erschüttern die Weltpolitik."
+    ]
+  },
+  {
+    year: 2017,
+    hints: [
+      "Ein amerikanischer Filmproduzent wird wegen sexueller Übergriffe angeklagt und löst eine globale Bewegung aus.",
+      "Spaniens Regierung verhindert gewaltsam eine Unabhängigkeitsabstimmung in einer autonomen Region.",
+      "Der neue US-Präsident tritt sein Amt an und kündigt den Klimavertrag von Paris.",
+      "Die MeToo-Bewegung entsteht, Katalonien stimmt für Unabhängigkeit, und Trump tritt das Präsidentenamt an."
+    ]
+  },
+  {
+    year: 2018,
+    hints: [
+      "Ein saudi-arabischer Journalist wird im Konsulat seines eigenen Landes in Istanbul ermordet.",
+      "Ein umstrittener Richter wird nach erbitterten Kämpfen in den US-Supreme Court berufen.",
+      "Die EU verhängt gegen einen amerikanischen Techkonzern eine Rekordstrafe.",
+      "Khashoggis Ermordung, Kavanaughs Bestätigung, und die EU-Rekordstrafe gegen Google prägen das Jahr."
+    ]
+  },
+  {
+    year: 2019,
+    hints: [
+      "Die jahrhundertealte Kathedrale in der französischen Hauptstadt brennt teilweise aus.",
+      "Millionen von Bürgern in einer asiatischen Metropole protestieren gegen ein Auslieferungsgesetz.",
+      "Ein schwedisches Mädchen hält eine Rede vor der UNO und klagt die Welt wegen Klimauntätigkeit an.",
+      "Notre-Dame brennt, Hongkong protestiert, und Greta Thunberg hält ihre Rede vor den Vereinten Nationen."
+    ]
+  },
+  {
+    year: 2020,
+    hints: [
+      "Ein neuartiges Coronavirus breitet sich von China aus und lähmt die gesamte Welt.",
+      "Die Ermordung eines schwarzen Amerikaners durch Polizeigewalt löst weltweite Proteste aus.",
+      "Ein demokratischer Herausforderer besiegt einen amtierenden US-Präsidenten.",
+      "COVID-19 wird zur Pandemie, George Floyds Tod löst BLM-Proteste aus, und Biden gewinnt die US-Wahl."
+    ]
+  },
+  {
+    year: 2021,
+    hints: [
+      "Anhänger eines abgewählten US-Präsidenten stürmen das Kapitol in Washington.",
+      "Die ersten COVID-Impfstoffe werden weltweit in großer Zahl verimpft.",
+      "Die Taliban übernehmen nach dem Abzug amerikanischer Truppen erneut die Macht in Afghanistan.",
+      "Der Kapitolsturm, die COVID-Impfkampagnen beginnen, und die Taliban kehren in Kabul zurück."
+    ]
+  },
+  {
+    year: 2022,
+    hints: [
+      "Russland marschiert mit Panzern in ein europäisches Nachbarland ein.",
+      "Die am längsten regierende Monarchin der Welt stirbt im Alter von 96 Jahren.",
+      "Ein amerikanischer Milliardär kauft eine populäre soziale Medienplattform.",
+      "Russland überfällt die Ukraine, Königin Elizabeth II. stirbt, und Elon Musk kauft Twitter."
+    ]
+  },
+  {
+    year: 2023,
+    hints: [
+      "Ein überraschender Angriff einer Terrororganisation auf Israel löst einen verheerenden Krieg aus.",
+      "Künstliche Intelligenz wird durch ein Dialogsystem massentauglich und verändert die Arbeitswelt.",
+      "Der Chef einer russischen Söldnertruppe meutert und stirbt kurz darauf bei einem Flugzeugabsturz.",
+      "Der Hamas-Angriff, ChatGPTs Durchbruch, und Prigoschins Wagner-Meuterei prägen das Jahr."
+    ]
+  },
+  {
+    year: 2024,
+    hints: [
+      "Die Olympischen Spiele finden in der Stadt der Lichter am Fluss Seine statt.",
+      "Ein ehemaliger US-Präsident überlebt zwei Attentatsversuche und kehrt triumphierend an die Macht zurück.",
+      "Israel weitet seinen Krieg auf den Libanon aus, während Gaza weiter bombardiert wird.",
+      "Paris hält die Olympischen Spiele, Trump überlebt zwei Attentate und gewinnt die Wahl zurück."
+    ]
+  },
+  {
+    year: 2025,
+    hints: [
+      "Ein ehemaliger und nun wiedergekehrter Präsident beginnt seine zweite Amtszeit mit radikalen Dekreten.",
+      "Zölle auf importierte Waren werden als zentrales Instrument einer neuen Handelspolitik eingesetzt.",
+      "Europäische Länder diskutieren massiv erhöhte Verteidigungsausgaben angesichts geopolitischer Unsicherheit.",
+      "Donald Trump beginnt seine zweite Amtszeit als US-Präsident mit weitreichenden Maßnahmen."
+    ]
+  }
+];
+
+// Safety dedup (each year should appear only once)
+const uniqueYears = [];
+const seen = new Set();
+for (const entry of YEARS) {
+  if (!seen.has(entry.year)) { seen.add(entry.year); uniqueYears.push(entry); }
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let target, targetStr, hints, guesses, currentInput, hintIndex, gameOver;
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+function newGame() {
+  const entry = uniqueYears[Math.floor(Math.random() * uniqueYears.length)];
+  target    = entry.year;
+  targetStr = String(target);
+  hints     = entry.hints;
+  guesses      = [];
+  currentInput = '';
+  hintIndex    = 0;
+  gameOver     = false;
+
+  document.getElementById('overlay').classList.remove('show');
+  renderHint();
+  renderBoard();
+}
+
+// ── Hint ──────────────────────────────────────────────────────────────────────
+function renderHint() {
+  document.getElementById('hintText').textContent    = hints[hintIndex];
+  document.getElementById('hintCounter').textContent = `${hintIndex + 1} von ${hints.length}`;
+}
+
+// ── Evaluate ─────────────────────────────────────────────────────────────────
+function evaluate(guess) {
+  return guess.split('').map((d, i) =>
+    d === targetStr[i] ? 'green'
+    : targetStr.includes(d) ? 'yellow'
+    : 'red'
+  );
+}
+
+// ── Board ─────────────────────────────────────────────────────────────────────
+function makeRow(classes = '') {
+  const row = document.createElement('div');
+  row.className = 'row' + (classes ? ' ' + classes : '');
+  return row;
+}
+
+function makeBox(extraClass = '', text = '') {
+  const box = document.createElement('div');
+  box.className = 'digit-box' + (extraClass ? ' ' + extraClass : '');
+  box.textContent = text;
+  return box;
+}
+
+function renderBoard() {
+  const inputArea    = document.getElementById('inputArea');
+  const guessHistory = document.getElementById('guessHistory');
+  inputArea.innerHTML    = '';
+  guessHistory.innerHTML = '';
+
+  // ── Input area: current row + one empty placeholder ──
+  if (!gameOver) {
+    const curRow = makeRow();
+    curRow.id = 'currentRow';
+    for (let i = 0; i < 4; i++) {
+      const extra = (currentInput[i] ? ' filled' : '') +
+        (i === currentInput.length && currentInput.length < 4 ? ' cursor' : '');
+      curRow.appendChild(makeBox(extra.trim(), currentInput[i] || ''));
+    }
+    inputArea.appendChild(curRow);
+  }
+
+  // ── Guess history: all past guesses ──
+  guesses.forEach(g => {
+    const row = makeRow();
+    g.colors.forEach((color, i) => {
+      const anim = g.fresh ? ` flip-${i}` : '';
+      row.appendChild(makeBox(color + anim, g.guess[i]));
+    });
+    guessHistory.appendChild(row);
+    if (g.fresh) g.fresh = false;
+  });
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────────
+function pressDigit(d) {
+  if (gameOver || currentInput.length >= 4) return;
+  currentInput += d;
+  renderBoard();
+}
+
+function pressDelete() {
+  if (gameOver || currentInput.length === 0) return;
+  currentInput = currentInput.slice(0, -1);
+  renderBoard();
+}
+
+function pressEnter() {
+  if (gameOver) return;
+  if (currentInput.length < 4) {
+    const row = document.getElementById('currentRow');
+    if (row) { row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake'); }
+    return;
+  }
+
+  const guess  = currentInput;
+  const colors = evaluate(guess);
+  const won    = colors.every(c => c === 'green');
+
+  guesses.push({ guess, colors, fresh: true });
+  currentInput = '';
+
+  if (won) {
+    gameOver = true;
+    renderBoard();
+    setTimeout(showWin, 500);
+  } else {
+    if (hintIndex < hints.length - 1) hintIndex++;
+    renderHint();
+    renderBoard();
+  }
+}
+
+// ── Rating ────────────────────────────────────────────────────────────────────
+function getRating(n) {
+  if (n === 1)      return { emoji: '🏆', text: 'Zeitreisender' };
+  if (n <= 3)       return { emoji: '⭐⭐⭐', text: 'Historiker' };
+  if (n <= 5)       return { emoji: '⭐⭐', text: 'Geschichtskenner' };
+  if (n <= 8)       return { emoji: '⭐', text: 'Lernender' };
+  return              { emoji: '🕰️', text: 'Hartnäckiger Detektiv' };
+}
+
+// ── Win overlay ───────────────────────────────────────────────────────────────
+function showWin() {
+  const n = guesses.length;
+  const r = getRating(n);
+  document.getElementById('overlayEmoji').textContent    = r.emoji;
+  document.getElementById('overlayYear').textContent     = target;
+  document.getElementById('overlayRating').textContent   = r.text;
+  document.getElementById('overlayAttempts').textContent =
+    `${n} Versuch${n === 1 ? '' : 'e'}`;
+  document.getElementById('overlay').classList.add('show');
+}
+
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key >= '0' && e.key <= '9') pressDigit(e.key);
+  else if (e.key === 'Backspace')   pressDelete();
+  else if (e.key === 'Enter')       pressEnter();
+});
+
+// ── Start ─────────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
